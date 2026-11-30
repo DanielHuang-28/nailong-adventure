@@ -1,4 +1,3 @@
-import "@fontsource/zcool-kuaile/400.css";
 import "./style.css";
 import { GameRuntime } from "./core/game-runtime";
 

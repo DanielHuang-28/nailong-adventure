@@ -7,10 +7,16 @@ export type SoundEffect =
   | "jump"
   | "slide"
   | "coin"
+  | "boost"
+  | "fever"
+  | "nearmiss"
+  | "smash"
   | "hit"
   | "section"
   | "portal"
   | "reward";
+
+const COIN_SCALE = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96];
 
 const MELODY: Array<number | null> = [
   72, 76, 79, 76, 74, 77, 81, 77,
@@ -34,6 +40,22 @@ export class AudioDirector {
   private nextStepTime = 0;
   private musicStep = 0;
   private muted = false;
+  private intensity: "normal" | "chase" | "fever" = "normal";
+
+  setIntensity(mode: "normal" | "chase" | "fever"): void {
+    this.intensity = mode;
+  }
+
+  playCoin(combo: number): void {
+    const context = this.context;
+    const output = this.effectsGain;
+    if (!context || !output || context.state !== "running" || this.muted) return;
+    const now = context.currentTime;
+    const noteIndex = Math.min(COIN_SCALE.length - 1, Math.max(0, combo - 1));
+    const baseHz = midiToHz(COIN_SCALE[noteIndex]);
+    this.tone(baseHz, now, 0.095, 0.085, "sine", output, baseHz * 1.03);
+    this.tone(baseHz * 1.5, now + 0.048, 0.13, 0.07, "triangle", output);
+  }
 
   async unlock(): Promise<void> {
     if (!this.context) this.createGraph();
@@ -70,6 +92,22 @@ export class AudioDirector {
     if (effect === "coin") {
       this.tone(1046.5, now, 0.1, 0.08, "sine", output);
       this.tone(1568, now + 0.055, 0.14, 0.065, "sine", output);
+    }
+    if (effect === "boost") {
+      this.tone(360, now, 0.24, 0.09, "triangle", output, 1180);
+      this.arpeggio([72, 76, 79, 84], now + 0.02, 0.045, output, 0.075);
+    }
+    if (effect === "fever") {
+      this.arpeggio([67, 72, 76, 79, 84, 88], now, 0.055, output, 0.095);
+      this.tone(523.25, now, 0.42, 0.08, "sine", output, 1046.5);
+    }
+    if (effect === "nearmiss") {
+      this.tone(880, now, 0.11, 0.075, "triangle", output, 1320);
+      this.tone(1320, now + 0.045, 0.12, 0.06, "sine", output, 1760);
+    }
+    if (effect === "smash") {
+      this.tone(240, now, 0.16, 0.1, "sawtooth", output, 95);
+      this.tone(640, now + 0.03, 0.15, 0.075, "triangle", output, 1180);
     }
     if (effect === "hit") {
       this.tone(145, now, 0.24, 0.12, "sawtooth", output, 72);
@@ -120,11 +158,16 @@ export class AudioDirector {
     const context = this.context;
     const output = this.musicGain;
     if (!context || !output) return;
-    const eighthNoteSeconds = 60 / 116 / 2;
+    const bpm = this.intensity === "fever" ? 136 : this.intensity === "chase" ? 126 : 116;
+    const eighthNoteSeconds = 60 / bpm / 2;
     while (this.nextStepTime < context.currentTime + 0.45) {
       const melodyNote = MELODY[this.musicStep % MELODY.length];
       if (melodyNote !== null) {
-        this.tone(midiToHz(melodyNote), this.nextStepTime, eighthNoteSeconds * 0.72, 0.07, "triangle", output);
+        const transpose = this.intensity === "fever" ? 2 : 0;
+        this.tone(midiToHz(melodyNote + transpose), this.nextStepTime, eighthNoteSeconds * 0.72, 0.07, "triangle", output);
+        if (this.intensity === "fever" && this.musicStep % 2 === 0) {
+          this.tone(midiToHz(melodyNote + transpose + 12), this.nextStepTime, eighthNoteSeconds * 0.45, 0.028, "sine", output);
+        }
       }
       if (this.musicStep % 4 === 0) {
         const bassNote = BASS[Math.floor(this.musicStep / 4) % BASS.length];

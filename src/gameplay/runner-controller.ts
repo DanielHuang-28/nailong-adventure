@@ -37,9 +37,11 @@ export class RunnerController {
   private y = 0;
   private verticalVelocity = 0;
   private grounded = true;
+  private groundHeight = 0;
   private slideRemaining = 0;
   private hitRemaining = 0;
   private invulnerabilityRemaining = 0;
+  private skyFlightRemaining = 0;
 
   constructor(private readonly config: RunnerConfig = DEFAULT_RUNNER_CONFIG) {}
 
@@ -47,11 +49,27 @@ export class RunnerController {
     this.lane = 0;
     this.x = 0;
     this.y = 0;
+    this.groundHeight = 0;
     this.verticalVelocity = 0;
     this.grounded = true;
     this.slideRemaining = 0;
     this.hitRemaining = 0;
     this.invulnerabilityRemaining = 0;
+    this.skyFlightRemaining = 0;
+  }
+
+  setGroundHeight(heightMeters: number): void {
+    const nextHeight = Math.max(0, heightMeters);
+    if (nextHeight > this.y && nextHeight - this.y <= 0.95) {
+      // Smoothly walk up a train boarding ramp!
+      this.y = nextHeight;
+      this.verticalVelocity = Math.max(0, this.verticalVelocity);
+      this.grounded = true;
+    } else if (nextHeight < this.groundHeight && this.y > nextHeight + 0.06) {
+      // Stepped off the end or side of a train roof -> fall cleanly with gravity
+      this.grounded = false;
+    }
+    this.groundHeight = nextHeight;
   }
 
   moveLane(direction: -1 | 1): boolean {
@@ -67,6 +85,27 @@ export class RunnerController {
     this.grounded = false;
     this.verticalVelocity = this.config.jumpVelocity;
     return true;
+  }
+
+  superJump(velocity = 18.8): boolean {
+    if (this.hitRemaining > 0) return false;
+    this.grounded = false;
+    this.slideRemaining = 0;
+    this.verticalVelocity = Math.max(this.verticalVelocity, velocity);
+    return true;
+  }
+
+  skyLaunch(velocity = 20.5, floatSeconds = 1.35): boolean {
+    if (this.hitRemaining > 0) return false;
+    this.grounded = false;
+    this.slideRemaining = 0;
+    this.verticalVelocity = velocity;
+    this.skyFlightRemaining = Math.max(this.skyFlightRemaining, floatSeconds);
+    return true;
+  }
+
+  isSkyFlying(): boolean {
+    return this.skyFlightRemaining > 0 || (!this.grounded && this.y > 4.2);
   }
 
   slide(): boolean {
@@ -96,16 +135,27 @@ export class RunnerController {
       0,
       this.invulnerabilityRemaining - stepSeconds,
     );
+    this.skyFlightRemaining = Math.max(0, this.skyFlightRemaining - stepSeconds);
 
     if (!this.grounded) {
-      this.verticalVelocity += this.config.gravity * stepSeconds;
+      // Floaty hang-time near the apex during Sky-Flight so Nailong glides smoothly along the Sky Coin Highway!
+      const gravityScale =
+        this.skyFlightRemaining > 0 && this.verticalVelocity < 4.5
+          ? 0.34
+          : this.skyFlightRemaining > 0
+            ? 0.68
+            : 1.0;
+      this.verticalVelocity += this.config.gravity * gravityScale * stepSeconds;
       this.y += this.verticalVelocity * stepSeconds;
 
-      if (this.y <= 0) {
-        this.y = 0;
+      if (this.y <= this.groundHeight) {
+        this.y = this.groundHeight;
         this.verticalVelocity = 0;
+        this.skyFlightRemaining = 0;
         this.grounded = true;
       }
+    } else {
+      this.y = this.groundHeight;
     }
   }
 

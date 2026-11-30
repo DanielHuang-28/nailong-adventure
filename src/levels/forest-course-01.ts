@@ -32,11 +32,25 @@ export interface CollectibleTrail {
   height: "ground" | "jump-arc";
 }
 
+export interface AuthoredBoostPad {
+  id: string;
+  atMeters: number;
+  lane: Lane;
+}
+
+export interface AuthoredSpringPad {
+  id: string;
+  atMeters: number;
+  lane: Lane;
+}
+
 export interface ForestCourse {
   level: LevelDefinition;
   sections: ForestCourseSection[];
   obstacles: AuthoredObstacle[];
   collectibleTrails: CollectibleTrail[];
+  boostPads: AuthoredBoostPad[];
+  springPads: AuthoredSpringPad[];
 }
 
 export const forestCourse01: ForestCourse = {
@@ -65,11 +79,27 @@ export const forestCourse01: ForestCourse = {
     { id: "mine-roots-01", atMeters: 501, lane: 0, kind: "root-arch", response: "slide" },
   ],
   collectibleTrails: [
-    { id: "grove-guide", startMeters: 18, count: 7, spacingMeters: 4.5, lanes: [0, 0, -1, -1, 0, 1, 1], height: "ground" },
+    { id: "grove-guide", startMeters: 16, count: 6, spacingMeters: 3.4, lanes: [0, 0, 0, -1, -1, 0], height: "ground" },
+    { id: "grove-spring-arc", startMeters: 38, count: 5, spacingMeters: 2.8, lanes: [0, 0, 0, 0, 0], height: "jump-arc" },
     { id: "creek-arc", startMeters: 140, count: 7, spacingMeters: 3.8, lanes: [1, 0, -1, -1, 0, 1, 1], height: "jump-arc" },
     { id: "station-zigzag", startMeters: 225, count: 8, spacingMeters: 5, lanes: [0, -1, -1, 0, 1, 1, 0, -1], height: "ground" },
     { id: "bridge-center", startMeters: 334, count: 8, spacingMeters: 5.2, lanes: [0, 0, 1, 1, 0, -1, -1, 0], height: "ground" },
     { id: "portal-finale", startMeters: 442, count: 9, spacingMeters: 5.5, lanes: [-1, 0, 1, 1, 0, -1, 0, 1, 0], height: "jump-arc" },
+  ],
+  boostPads: [
+    { id: "grove-boost-01", atMeters: 64, lane: 1 },
+    { id: "creek-boost-01", atMeters: 116, lane: 0 },
+    { id: "creek-boost-02", atMeters: 204, lane: -1 },
+    { id: "station-boost-01", atMeters: 288, lane: 0 },
+    { id: "bridge-boost-01", atMeters: 364, lane: 1 },
+    { id: "portal-boost-01", atMeters: 436, lane: 0 },
+  ],
+  springPads: [
+    { id: "grove-spring-01", atMeters: 34, lane: 0 },
+    { id: "creek-spring-01", atMeters: 136, lane: 1 },
+    { id: "station-spring-01", atMeters: 256, lane: 0 },
+    { id: "bridge-spring-01", atMeters: 396, lane: -1 },
+    { id: "portal-spring-01", atMeters: 464, lane: 0 },
   ],
 };
 

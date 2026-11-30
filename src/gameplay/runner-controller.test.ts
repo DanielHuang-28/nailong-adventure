@@ -49,4 +49,28 @@ describe("RunnerController", () => {
     step(runner, 0.8);
     expect(runner.hit()).toBe(true);
   });
+
+  it("launches higher via superJump for spring mushrooms", () => {
+    const runner = new RunnerController();
+    expect(runner.superJump(19)).toBe(true);
+    step(runner, 0.45);
+    expect(runner.snapshot().motion).toBe("jumping");
+    expect(runner.snapshot().y).toBeGreaterThan(4.5);
+  });
+
+  it("climbs train ramps and falls back to ground when leaving train roofs", () => {
+    const runner = new RunnerController();
+    runner.setGroundHeight(0.8);
+    runner.setGroundHeight(1.6);
+    runner.setGroundHeight(2.4);
+    runner.setGroundHeight(2.65);
+    expect(runner.snapshot().grounded).toBe(true);
+    expect(runner.snapshot().y).toBeCloseTo(2.65, 2);
+
+    runner.setGroundHeight(0);
+    expect(runner.snapshot().grounded).toBe(false);
+    step(runner, 0.8);
+    expect(runner.snapshot().grounded).toBe(true);
+    expect(runner.snapshot().y).toBe(0);
+  });
 });

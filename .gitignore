@@ -9,3 +9,4 @@ __pycache__/
 *.blend1
 public/assets/**/*.blend
 !public/assets/README.md
+dist-single/

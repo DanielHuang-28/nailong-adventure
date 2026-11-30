@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { ObstacleKind } from "../levels/forest-course-01";
+import { createSoftGlowTexture } from "../vfx/vfx-director";
 
 export type ForestRoadStyle = "forest-earth" | "creek-planks" | "station-stone" | "bridge-wood" | "mine-stone";
 export type ForestLandmark = "treehouse" | "watermill" | "station" | "bridge" | "portal";
@@ -112,12 +113,39 @@ export class ForestArtKit {
     emissiveIntensity: 1.5,
     gradientMap: this.gradient,
   });
-  private readonly water = new THREE.MeshPhysicalMaterial({
-    color: 0x48c6db,
-    roughness: 0.18,
-    transmission: 0.12,
+  private readonly water = new THREE.MeshToonMaterial({
+    color: 0x45cbe0,
+    emissive: 0x104c63,
+    emissiveIntensity: 0.25,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.84,
+    gradientMap: this.gradient,
+  });
+  private readonly goldGlowTexture = createSoftGlowTexture("rgba(255,248,180,0.95)", "rgba(255,196,46,0.38)");
+  private readonly cyanGlowTexture = createSoftGlowTexture("rgba(210,255,255,0.95)", "rgba(56,225,255,0.42)");
+  private readonly pinkGlowTexture = createSoftGlowTexture("rgba(255,220,242,0.9)", "rgba(255,104,178,0.42)");
+  private readonly coinFaceMaterial = new THREE.MeshToonMaterial({
+    color: 0xffd02b,
+    emissive: 0x995200,
+    emissiveIntensity: 0.35,
+    gradientMap: this.gradient,
+  });
+  private readonly coinRimMaterial = new THREE.MeshToonMaterial({
+    color: 0xffee70,
+    emissive: 0xc27000,
+    emissiveIntensity: 0.45,
+    gradientMap: this.gradient,
+  });
+  private readonly coinShellMaterial = new THREE.MeshToonMaterial({
+    color: 0xfff5b0,
+    emissive: 0xd98c10,
+    emissiveIntensity: 0.35,
+    gradientMap: this.gradient,
+  });
+  private readonly laneStripeMaterial = new THREE.MeshBasicMaterial({
+    color: 0xfff2b8,
+    transparent: true,
+    opacity: 0.28,
   });
   private readonly roadMaterials = new Map<ForestRoadStyle, THREE.MeshToonMaterial>();
 
@@ -135,9 +163,10 @@ export class ForestArtKit {
       depthWrite: false,
       fog: false,
       uniforms: {
-        topColor: { value: new THREE.Color(0x55bfe1) },
-        horizonColor: { value: new THREE.Color(0xc8eee0) },
-        sunColor: { value: new THREE.Color(0xffe69c) },
+        topColor: { value: new THREE.Color(0x2fa8e0) },
+        horizonColor: { value: new THREE.Color(0xbcefd9) },
+        sunColor: { value: new THREE.Color(0xffe68a) },
+        uTime: { value: 0 },
       },
       vertexShader: `
         varying vec3 vWorldPosition;
@@ -151,12 +180,32 @@ export class ForestArtKit {
         uniform vec3 topColor;
         uniform vec3 horizonColor;
         uniform vec3 sunColor;
+        uniform float uTime;
         varying vec3 vWorldPosition;
+
+        float cloudBand(vec2 p) {
+          float n = sin(p.x * 2.1 + sin(p.y * 1.4)) * 0.5 + 0.5;
+          n *= sin(p.x * 4.3 - p.y * 2.7 + 1.4) * 0.5 + 0.5;
+          return smoothstep(0.36, 0.82, n);
+        }
+
         void main() {
           vec3 direction = normalize(vWorldPosition);
-          float heightMix = smoothstep(-0.08, 0.7, direction.y);
-          float sun = pow(max(dot(direction, normalize(vec3(-0.35, 0.62, -0.7))), 0.0), 72.0);
-          vec3 color = mix(horizonColor, topColor, heightMix) + sunColor * sun * 0.65;
+          float heightMix = smoothstep(-0.06, 0.68, direction.y);
+          vec3 sunDir = normalize(vec3(-0.32, 0.52, -0.79));
+          float sunDot = max(dot(direction, sunDir), 0.0);
+          float sunCore = pow(sunDot, 120.0);
+          float sunHalo = pow(sunDot, 9.0);
+          float rayAngle = atan(direction.y - sunDir.y, direction.x - sunDir.x);
+          float sunRays = pow(sunDot, 4.0) * (0.5 + 0.5 * sin(rayAngle * 11.0 + uTime * 0.25)) * 0.16;
+
+          vec2 cloudUv = direction.xz / (max(direction.y, 0.08) + 0.35);
+          cloudUv.x += uTime * 0.025;
+          float clouds = cloudBand(cloudUv * 1.45) * smoothstep(0.06, 0.26, direction.y) * smoothstep(0.76, 0.3, direction.y);
+
+          vec3 color = mix(horizonColor, topColor, heightMix);
+          color = mix(color, vec3(0.95, 0.98, 0.96), clouds * 0.36);
+          color += sunColor * (sunHalo * 0.2 + sunRays * 0.65 + sunCore * 0.7);
           gl_FragColor = vec4(color, 1.0);
         }
       `,
@@ -177,10 +226,23 @@ export class ForestArtKit {
     group.add(post);
     const lamp = new THREE.Mesh(
       new THREE.CylinderGeometry(0.28, 0.2, 0.52, 8),
-      new THREE.MeshToonMaterial({ color: 0xffdf68, emissive: 0xff8a16, emissiveIntensity: 1.8, gradientMap: this.gradient }),
+      new THREE.MeshToonMaterial({ color: 0xffdf68, emissive: 0xff8a16, emissiveIntensity: 1.5, gradientMap: this.gradient }),
     );
     lamp.position.set(0.72, 2.28, 0);
     group.add(lamp);
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.goldGlowTexture,
+        color: 0xffdf7a,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    glow.position.set(0.72, 2.28, 0);
+    glow.scale.set(2.3, 2.3, 1);
+    group.add(glow);
     return group;
   }
 
@@ -190,10 +252,9 @@ export class ForestArtKit {
     const brightLeaves = [0x43ad55, 0x79c54c, 0xa7d84e].map((color) => new THREE.MeshToonMaterial({ color, gradientMap: this.gradient }));
     const flowerColors = [0xff6d9d, 0xffc84a, 0x8b7cff, 0x5edee8];
     for (let bushIndex = 0; bushIndex < 4; bushIndex += 1) {
-      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 + random() * 0.28, 2), brightLeaves[bushIndex % brightLeaves.length]);
+      const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42 + random() * 0.28, 1), brightLeaves[bushIndex % brightLeaves.length]);
       bush.position.set((bushIndex - 1.5) * 0.55, 0.36 + random() * 0.12, (random() - 0.5) * 0.9);
       bush.scale.set(1.25, 0.8, 1);
-      bush.castShadow = true;
       group.add(bush);
     }
     for (let mushroomIndex = 0; mushroomIndex < 3; mushroomIndex += 1) {
@@ -269,74 +330,200 @@ export class ForestArtKit {
   createShellCoin(): THREE.Group {
     const group = new THREE.Group();
     group.name = "shell-coin";
-    const faceMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xffc928,
-      emissive: 0x9b5100,
-      emissiveIntensity: 0.36,
-      metalness: 0.42,
-      roughness: 0.18,
-      clearcoat: 1,
-      clearcoatRoughness: 0.12,
-    });
-    const rimMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xffe86a,
-      emissive: 0xbd6900,
-      emissiveIntensity: 0.45,
-      metalness: 0.5,
-      roughness: 0.12,
-      clearcoat: 1,
-    });
-    const shellMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0xfff09a,
-      emissive: 0xe09616,
-      emissiveIntensity: 0.34,
-      metalness: 0.28,
-      roughness: 0.2,
-      clearcoat: 1,
-    });
 
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 0.18, 40, 1, false), faceMaterial);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.54, 0.54, 0.18, 22, 1, false), this.coinFaceMaterial);
     disc.rotation.x = Math.PI / 2;
-    disc.castShadow = true;
     group.add(disc);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.44, 0.065, 12, 40), rimMaterial);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.068, 8, 22), this.coinRimMaterial);
     rim.position.z = 0.105;
-    rim.castShadow = true;
     group.add(rim);
 
-    const shellBase = new THREE.Mesh(new THREE.SphereGeometry(0.16, 20, 12), shellMaterial);
+    const shellBase = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), this.coinShellMaterial);
     shellBase.scale.set(1.45, 0.72, 0.28);
     shellBase.position.set(0, -0.12, 0.145);
     group.add(shellBase);
-    for (let index = 0; index < 5; index += 1) {
-      const angle = THREE.MathUtils.degToRad(-48 + index * 24);
-      const rib = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.25, 5, 10), shellMaterial);
-      rib.rotation.z = -angle;
-      rib.position.set(Math.sin(angle) * 0.15, -0.08 + Math.cos(angle) * 0.15, 0.15);
-      group.add(rib);
-    }
-    const shine = new THREE.Mesh(new THREE.CircleGeometry(0.055, 16), new THREE.MeshBasicMaterial({ color: 0xffffe8, transparent: true, opacity: 0.86 }));
-    shine.position.set(-0.24, 0.25, 0.16);
-    group.add(shine);
+
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.goldGlowTexture,
+        color: 0xffe46b,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    glow.scale.set(2.15, 2.15, 1);
+    group.add(glow);
     return group;
+  }
+
+  createBoostPad(): THREE.Group {
+    const group = new THREE.Group();
+    group.name = "boost-gate";
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(2.35, 0.14, 3.8),
+      new THREE.MeshToonMaterial({
+        color: 0x3ef0ff,
+        emissive: 0x18c4ea,
+        emissiveIntensity: 1.25,
+        gradientMap: this.gradient,
+      }),
+    );
+    base.position.y = 0.16;
+    group.add(base);
+
+    // Towering glowing holographic boost arch spanning the lane!
+    const archCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-1.32, 0.2, 0),
+      new THREE.Vector3(-1.22, 2.7, 0),
+      new THREE.Vector3(0, 3.85, 0),
+      new THREE.Vector3(1.22, 2.7, 0),
+      new THREE.Vector3(1.32, 0.2, 0),
+    ]);
+    const archMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(archCurve, 20, 0.16, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0x62f4ff }),
+    );
+    group.add(archMesh);
+
+    const innerArch = new THREE.Mesh(
+      new THREE.TubeGeometry(archCurve, 18, 0.08, 8, false),
+      new THREE.MeshBasicMaterial({ color: 0xfff37d }),
+    );
+    innerArch.scale.set(0.88, 0.9, 1);
+    group.add(innerArch);
+
+    const gateGlow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.cyanGlowTexture,
+        color: 0x62f4ff,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    gateGlow.position.set(0, 2.3, 0);
+    gateGlow.scale.set(5.4, 5.2, 1);
+    group.add(gateGlow);
+
+    const chevrons: THREE.Mesh[] = [];
+    const chevronColors = [0xfff275, 0x7effd4, 0xff96c5];
+    for (let i = 0; i < 3; i += 1) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: chevronColors[i],
+        transparent: true,
+        opacity: 0.95,
+      });
+      const chevron = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.96, 3), mat);
+      chevron.rotation.x = -Math.PI / 2;
+      chevron.scale.set(1.25, 1, 0.18);
+      chevron.position.set(0, 0.28, 1.0 - i * 1.0);
+      group.add(chevron);
+      chevrons.push(chevron);
+    }
+
+    group.userData.chevrons = chevrons;
+    return group;
+  }
+
+  createSpringMushroom(): THREE.Group {
+    const group = new THREE.Group();
+    group.name = "spring-mushroom";
+
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.42, 0.56, 0.72, 12),
+      new THREE.MeshToonMaterial({ color: 0xfff0c8, gradientMap: this.gradient }),
+    );
+    stem.position.y = 0.42;
+    group.add(stem);
+
+    const coil = new THREE.Mesh(
+      new THREE.TorusGeometry(0.62, 0.08, 8, 22),
+      new THREE.MeshBasicMaterial({ color: 0xffe45c }),
+    );
+    coil.rotation.x = Math.PI / 2;
+    coil.position.y = 0.48;
+    group.add(coil);
+
+    const cap = new THREE.Mesh(
+      new THREE.SphereGeometry(1.18, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.54),
+      new THREE.MeshToonMaterial({
+        color: 0xff5a94,
+        emissive: 0xa61e52,
+        emissiveIntensity: 0.35,
+        gradientMap: this.gradient,
+      }),
+    );
+    cap.position.y = 0.62;
+    cap.scale.set(1.06, 0.65, 1.06);
+    group.add(cap);
+
+    const spotMat = new THREE.MeshBasicMaterial({ color: 0xfff8c9 });
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (i / 5) * Math.PI * 2;
+      const spot = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), spotMat);
+      spot.position.set(Math.cos(angle) * 0.62, 1.06, Math.sin(angle) * 0.62);
+      spot.scale.set(1, 0.45, 1);
+      group.add(spot);
+    }
+
+    const glow = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: this.pinkGlowTexture,
+        color: 0xff85c2,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    glow.position.y = 1.15;
+    glow.scale.set(3.8, 3.4, 1);
+    group.add(glow);
+
+    return group;
+  }
+
+  createSunbeamShaft(): THREE.Mesh {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xfff1a6,
+      transparent: true,
+      opacity: 0.065,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 4.8, 36, 10, 1, true), mat);
+    beam.rotation.z = -0.34;
+    beam.rotation.x = 0.14;
+    beam.position.y = 9.5;
+    return beam;
   }
 
   createRoadTile(style: ForestRoadStyle, length: number, index: number): THREE.Group {
     const tile = new THREE.Group();
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(9.7, style === "bridge-wood" ? 0.42 : 0.3, length - 0.08), this.roadMaterials.get(style));
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(9.7, style === "bridge-wood" ? 0.42 : 0.3, length + 0.08), this.roadMaterials.get(style));
     deck.receiveShadow = true;
     tile.add(deck);
+
+    // Subtle sunlit lane dividers so the 3 lanes read effortlessly at high speed
+    for (const laneX of [-1.38, 1.38]) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, length * 0.44), this.laneStripeMaterial);
+      dash.position.set(laneX, style === "bridge-wood" ? 0.22 : 0.16, 0);
+      tile.add(dash);
+    }
 
     const random = seeded(index * 719 + 31);
     for (const side of [-1, 1]) {
       const edge = new THREE.Group();
       edge.position.x = side * 5.08;
       for (let item = 0; item < 3; item += 1) {
-        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + random() * 0.18, 1), item % 3 === 0 ? this.moss : this.stone);
+        const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + random() * 0.18, 0), item % 3 === 0 ? this.moss : this.stone);
         rock.position.set((random() - 0.5) * 0.22, 0.2, -length / 2 + 0.8 + item * (length - 1.6) / 2);
         rock.scale.set(1.25, 0.65 + random() * 0.35, 1);
         rock.rotation.set(random(), random() * Math.PI, random() * 0.3);
-        rock.castShadow = true;
         edge.add(rock);
       }
       tile.add(edge);
@@ -404,14 +591,13 @@ export class ForestArtKit {
       ], 0.12 * scale, this.bark));
     }
 
-    for (let crown = 0; crown < 7; crown += 1) {
-      const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry((0.82 + random() * 0.48) * scale, 2), this.leafMaterials[(seed + crown) % this.leafMaterials.length]);
+    for (let crown = 0; crown < 6; crown += 1) {
+      const foliage = new THREE.Mesh(new THREE.IcosahedronGeometry((0.86 + random() * 0.48) * scale, 1), this.leafMaterials[(seed + crown) % this.leafMaterials.length]);
       const angle = random() * Math.PI * 2;
       const radius = random() * 1.35 * scale;
       foliage.position.set(lean + Math.cos(angle) * radius, height * (0.72 + random() * 0.25), Math.sin(angle) * radius);
       foliage.scale.set(1.2, 0.85 + random() * 0.3, 1);
       foliage.rotation.set(random(), random(), random());
-      foliage.castShadow = true;
       tree.add(foliage);
     }
     return tree;
@@ -592,7 +778,18 @@ export class ForestArtKit {
     const portal = new THREE.Mesh(new THREE.TorusGeometry(3.35, 0.34, 18, 64), this.crystal);
     portal.position.y = 0.1;
     group.add(portal);
-    const glow = new THREE.PointLight(0x56eaff, 18, 24, 2);
+    const vortex = new THREE.Mesh(
+      new THREE.CircleGeometry(3.12, 36),
+      new THREE.MeshBasicMaterial({
+        color: 0x7df5ff,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+      }),
+    );
+    vortex.position.y = 0.1;
+    group.add(vortex);
+    const glow = new THREE.PointLight(0x56eaff, 24, 28, 2);
     glow.position.set(0, 3, 1);
     group.add(glow);
     group.userData.animatedPortal = portal;
